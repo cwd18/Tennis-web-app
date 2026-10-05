@@ -95,5 +95,6 @@ CREATE TABLE FeatureFlags (
 FeatureName VARCHAR(100) NOT NULL,
 FeatureEnabled BOOLEAN NOT NULL DEFAULT FALSE,
 FeatureDescription TEXT,
+FeatureSeriesId INT DEFAULT NULL,
 PRIMARY KEY (FeatureName)
 );

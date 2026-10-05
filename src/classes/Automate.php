@@ -85,7 +85,8 @@ class Automate
                 $subject,
                 $message,
                 $altmessage,
-                $args['EmailAddress']
+                $args['EmailAddress'],
+                (int)$base['Seriesid']
             );
             return;
         }
@@ -108,7 +109,8 @@ class Automate
                 $subject,
                 $message,
                 $altmessage,
-                $args['EmailAddress']
+                $args['EmailAddress'],
+                (int)$base['Seriesid']
             );
             return;
         }
@@ -135,6 +137,7 @@ class Automate
         foreach ($recipients as &$recipient) {
             $recipient['Token'] = $tokens->getOrCreateToken($recipient['Userid'], 'User', $base['Seriesid']);
         }
+        unset($recipient); // Release the reference before iterating again.
         foreach ($recipients as $to) {
             $message = $twig->render($twigFile, [
                 'altmessage' => false,
@@ -151,7 +154,7 @@ class Automate
             $altmessage = str_replace(['</tr><tr>', '</thead><thead>'], "\n", $altmessage);
             $altmessage = str_replace(['</td><td>', '</th><th>'], "\t", $altmessage);
             $altmessage = strip_tags($altmessage);
-            $e->sendEmail($replyTo, $to['EmailAddress'], $subject, $message, $altmessage);
+            $e->sendEmail($replyTo, $to['EmailAddress'], $subject, $message, $altmessage, '', (int)$base['Seriesid']);
         }
         if ($emailType == Automate::EMAIL_CANCEL) {
             // Mark these bookings 'Cancelled' so the same cancel email is never sent twice

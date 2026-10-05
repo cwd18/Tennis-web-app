@@ -21,7 +21,14 @@ class Model
     {
         $this->db = $db;
         $this->seriesList = new SeriesList($this->db);
-        $this->email = new Email($email_config);
+        $stmt = $this->db->runSQL(
+            "SELECT FeatureSeriesId FROM FeatureFlags
+             WHERE FeatureName = 'CharlesEmailSeriesException' AND FeatureEnabled = TRUE;"
+        );
+        $exceptionSeriesId = $stmt->fetchColumn();
+        $this->email = new Email($email_config,
+            $exceptionSeriesId === false || $exceptionSeriesId === null ? null : (int)$exceptionSeriesId
+        );
         $this->server = $server;
         $this->twig = $twig;
         $this->automate = new Automate();

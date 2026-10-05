@@ -40,6 +40,7 @@ final class ApiPutEmailMessage
         foreach ($recipients as &$recipient) {
             $recipient['Token'] = $tokens->getOrCreateToken($recipient['Userid'], 'User', $base['Seriesid']);
         }
+        unset($recipient); // Release the reference before iterating again.
         foreach ($recipients as $to) {
             $message = $twig->render($twigFile, [
                 'altmessage' => false,
@@ -60,7 +61,7 @@ final class ApiPutEmailMessage
             $altmessage = str_replace(['</tr><tr>', '</thead><thead>'], "\n", $altmessage);
             $altmessage = str_replace(['</td><td>', '</th><th>'], "\t", $altmessage);
             $altmessage = strip_tags($altmessage);
-            $e->sendEmail($replyTo, $to['EmailAddress'], $subject, $message, $altmessage);
+            $e->sendEmail($replyTo, $to['EmailAddress'], $subject, $message, $altmessage, '', (int)$base['Seriesid']);
         }
         return $response->withHeader('Content-Type', 'application/json');
     }
