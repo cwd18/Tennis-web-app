@@ -2,7 +2,7 @@
 function UserBookingTable({name, bookingData, handleCourtChange}) {
     return (
         <div>
-            <p className="no-space-after"><b>{name} booked these courts:</b></p>
+            <p className="no-space-after"><b>{name} has these courts booked:</b></p>
             <table className="pure-table">
                 <thead>
                     <tr>

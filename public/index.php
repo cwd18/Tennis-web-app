@@ -185,6 +185,8 @@ $app->get('/api/session', \TennisApp\Action\ApiGetSession::class);
 $app->get('/api/serieslist', \TennisApp\Action\ApiSeriesList::class);
 $app->get('/api/participantBookings/{fixtureid}/{userid}', \TennisApp\Action\ApiGetParticipantBookings::class);
 $app->put('/api/participantBookings/{fixtureid}/{userid}', \TennisApp\Action\ApiPutParticipantBookings::class);
+$app->get('/api/bookingTransferTargets/{fixtureid}/{userid}', \TennisApp\Action\ApiGetBookingTransferTargets::class);
+$app->post('/api/bookingTransfer/{fixtureid}/{userid}', \TennisApp\Action\ApiPostBookingTransfer::class);
 $app->get('/api/bookings/{type}/{fixtureid}', \TennisApp\Action\ApiGetBookings::class);
 $app->get('/api/bookingRequestsTable/{fixtureid}', \TennisApp\Action\ApiGetBookingRequestsTable::class);
 $app->put('/api/bookings/{type}/{fixtureid}', \TennisApp\Action\ApiPutBookings::class);

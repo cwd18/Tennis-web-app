@@ -382,7 +382,7 @@ class Fixture
     public function getFixtureNonBookers($type): array
     {
         // Return list of existing participants that have not booked or requested
-        $sql = "SELECT Users.Userid, FirstName, LastName 
+        $sql = "SELECT Users.Userid, FirstName, LastName, ShortName
         FROM Users JOIN FixtureParticipants ON Users.Userid = FixtureParticipants.Userid 
         WHERE Fixtureid = :Fixtureid1
         AND Users.Userid NOT IN 
@@ -391,6 +391,50 @@ class Fixture
         $stmt = $this->pdo->runSQL($sql, ['Fixtureid1' => $this->fixtureId, 'BookingType' => $type, 'Fixtureid2' => $this->fixtureId]);
         $users = $stmt->fetchall(\PDO::FETCH_ASSOC);
         return $users;
+    }
+
+    public function transferParticipantBookings(int $sourceId, int $targetId, array $expectedBookings): int
+    {
+        if ($sourceId === $targetId || $sourceId <= 0 || $targetId <= 0) {
+            throw new \InvalidArgumentException('Select a different participant.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            // Lock both participants in a consistent order before validating the transfer.
+            $participants = $this->pdo->runSQL(
+                "SELECT Userid FROM FixtureParticipants WHERE Fixtureid = ? AND Userid IN (?, ?) ORDER BY Userid FOR UPDATE",
+                [$this->fixtureId, $sourceId, $targetId]
+            )->fetchAll(\PDO::FETCH_COLUMN);
+            if (count($participants) !== 2) {
+                throw new \InvalidArgumentException('Both players must be participants in this fixture.');
+            }
+            $rows = $this->pdo->runSQL(
+                "SELECT Userid, LEFT(BookingTime, 5) AS time, CourtNumber AS court FROM CourtBookings
+                 WHERE Fixtureid = ? AND BookingType = 'Booked' AND Userid IN (?, ?) ORDER BY BookingTime FOR UPDATE",
+                [$this->fixtureId, $sourceId, $targetId]
+            )->fetchAll();
+            $current = [];
+            foreach ($rows as $row) {
+                if ((int)$row['Userid'] === $targetId) {
+                    throw new \InvalidArgumentException('The recipient already has bookings. Refresh and select another player.');
+                }
+                $current[] = ['time' => $row['time'], 'court' => (int)$row['court']];
+            }
+            if (!$current || $current !== $expectedBookings) {
+                throw new \InvalidArgumentException('The bookings have changed. Refresh before transferring.');
+            }
+            $stmt = $this->pdo->runSQL(
+                "UPDATE CourtBookings SET Userid = ? WHERE Fixtureid = ? AND Userid = ? AND BookingType = 'Booked'",
+                [$targetId, $this->fixtureId, $sourceId]
+            );
+            // CourtsBooked is deliberately unchanged for both players.
+            $count = $stmt->rowCount();
+            $this->pdo->commit();
+            return $count;
+        } catch (\Throwable $error) {
+            $this->pdo->rollBack();
+            throw $error;
+        }
     }
 
     public function deleteFixtureUsers($userIds): void
