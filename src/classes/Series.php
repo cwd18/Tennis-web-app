@@ -65,7 +65,7 @@ class Series
         // Get upcoming two fixtures (there should only be two - or zero if the series has just been created)
         $seriesId = $this->seriesId;
         $todayDate = date('Y-m-d');
-        $sql = "SELECT Fixtureid, FixtureDate, LEFT(FixtureTime, 5) AS FixtureTime
+        $sql = "SELECT Fixtureid, FixtureDate, Skipped, LEFT(FixtureTime, 5) AS FixtureTime
         FROM Fixtures 
         WHERE Seriesid = :Seriesid AND FixtureDate >= :today 
         ORDER BY FixtureDate ASC LIMIT 2;";
@@ -83,12 +83,22 @@ class Series
 
         // Determine if an email should be sent today...
         $email = "No email should be sent today";
-        if ($this->getFixtureNumDaysAhead(8) != 0) {
-            $email = "Invitation email should be sent today";
-        } else if ($this->getFixtureNumDaysAhead(7) != 0) {
-            $email = "Booking reminder email should be sent today";
-        } else if ($this->getFixtureNumDaysAhead(2) != 0) {
-            $email = "Update email should be sent today";
+        if ($this->base['AutoEmail']) {
+            foreach ([8 => 'Invitation', 7 => 'Booking reminder', 2 => 'Update'] as $days => $label) {
+                $id = $this->getFixtureNumDaysAhead($days);
+                if (!$id) {
+                    continue;
+                }
+                $fixture = new Fixture($this->pdo, $id);
+                if (!$fixture->getBasicFixtureData()['Skipped']) {
+                    $email = "$label email should be sent today";
+                    break;
+                }
+                if ($days === 8 && $fixture->pendingSkipRecipients()) {
+                    $email = "Fixture closure notice should be sent today";
+                    break;
+                }
+            }
         }
 
         // return all series data
@@ -353,7 +363,7 @@ class Series
 
         // Copy any court booking requests from any previous fixture
         $sql = "SELECT Fixtureid FROM Fixtures 
-        WHERE Seriesid = :Seriesid AND FixtureDate < :FixtureDate
+        WHERE Seriesid = :Seriesid AND FixtureDate < :FixtureDate AND Skipped = FALSE
         ORDER BY FixtureDate DESC LIMIT 1;";
         $previousFixtureId = $this->pdo->runSQL(
             $sql,

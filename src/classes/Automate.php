@@ -32,22 +32,22 @@ class Automate
             if ($series['AutoEmail']) {
                 $fixtureId = $s->getFixtureNumDaysAhead(8);
                 if ($fixtureId != 0) {
-                    $eventLog->write("Sending invitation emails for series $seriesId, fixture $fixtureId");
+                    $eventLog->write("Checking invitation or closure notice for series $seriesId, fixture $fixtureId");
                     $this->sendEmails($m, $fixtureId, Automate::EMAIL_INVITATION);
                 }
                 $fixtureId = $s->getFixtureNumDaysAhead(7);
                 if ($fixtureId != 0) {
-                    $eventLog->write("Sending court booking emails for series $seriesId, fixture $fixtureId");
+                    $eventLog->write("Checking court booking emails for series $seriesId, fixture $fixtureId");
                     $this->sendEmails($m, $fixtureId, Automate::EMAIL_BOOKING);
                 }
                 $fixtureId = $s->getFixtureNumDaysAhead(2);
                 if ($fixtureId != 0) {
-                    $eventLog->write("Sending update emails for series $seriesId, fixture $fixtureId");
+                    $eventLog->write("Checking update emails for series $seriesId, fixture $fixtureId");
                     $this->sendEmails($m, $fixtureId, Automate::EMAIL_UPDATE);
                 }
                 $fixtureId = $s->getFixtureNumDaysAhead(2);
                 if ($fixtureId != 0) {
-                    $eventLog->write("Sending cancel emails for series $seriesId, fixture $fixtureId");
+                    $eventLog->write("Checking cancel emails for series $seriesId, fixture $fixtureId");
                     $this->sendEmails($m, $fixtureId, Automate::EMAIL_CANCEL);
                 }
             }
@@ -58,7 +58,39 @@ class Automate
 
     public function sendEmails(Model $m, int $fixtureId, int $emailType, $args = NULL)
     {
-        $f = $m->getFixture($fixtureId);
+        $m->db->withFixtureLock($fixtureId, function () use ($m, $fixtureId, $emailType, $args) {
+            $f = $m->getFixture($fixtureId);
+            if ($f->getBasicFixtureData()['Skipped']) {
+                if ($emailType === self::EMAIL_INVITATION) {
+                    $this->sendSkipNotices($m, $f);
+                }
+                return;
+            }
+            $this->sendRegularEmails($m, $f, $emailType, $args);
+        });
+    }
+
+    // Caller holds the fixture lock. Record each delivery before attempting the next.
+    public function sendSkipNotices(Model $m, Fixture $f): void
+    {
+        $base = $f->getBasicFixtureData();
+        $date = date('l j F', strtotime($base['FixtureDate']));
+        $subject = "No tennis on $date";
+        $body = "Our tennis session on $date won't take place.";
+        if ($base['SkipReason'] !== '') {
+            $body .= " " . $base['SkipReason'];
+        }
+        $body .= "\n\nYou won't need to book a court this week."
+            . "\n\nIf you've already said you can play, there's no need to change your reply.";
+        foreach ($f->pendingSkipRecipients() as $recipient) {
+            $m->getEmail()->sendEmail($base['OwnerEmail'], $recipient['EmailAddress'], $subject,
+                nl2br(htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')), $body, '', (int)$base['Seriesid']);
+            $f->markSkipNoticeSent((int)$recipient['Userid']);
+        }
+    }
+
+    private function sendRegularEmails(Model $m, Fixture $f, int $emailType, $args): void
+    {
         $server = $m->getServer();
         $base = $f->getBasicFixtureData();
         $tokens = $m->getTokens();

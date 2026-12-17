@@ -39,12 +39,13 @@ class Fixture
         // Retrieve basic fixture data...
         $sql = "SELECT Fixtureid, Seriesid, FixtureOwner, 
         FirstName AS OwnerFirstName, LastName AS OwnerLastName, EmailAddress AS OwnerEmail,
-        FixtureDate, LEFT(FixtureTime, 5) AS FixtureTime, FixtureAltTimeIndex,
+        FixtureDate, Skipped, SkipReason, LEFT(FixtureTime, 5) AS FixtureTime, FixtureAltTimeIndex,
         FixtureCourts, TargetCourts
         FROM Fixtures JOIN Users ON Fixtures.FixtureOwner = Users.Userid
         WHERE Fixtureid = :Fixtureid;";
         $stmt = $this->pdo->runSQL($sql, ['Fixtureid' => $this->fixtureId]);
         $this->base = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $this->base['Skipped'] = (bool)$this->base['Skipped'];
         $fixtureDt = strtotime($this->base['FixtureDate']);
         $bookingDt = $fixtureDt - 7 * 24 * 60 * 60; // 7 days earlier - beware of daylight saving time
         $this->base['bookingDate'] = date("l jS", $bookingDt);
@@ -77,6 +78,44 @@ class Fixture
     public function getBasicFixtureData(): array
     {
         return $this->base;
+    }
+
+    public function setSkipped(bool $skipped, string $reason): void
+    {
+        if ($skipped === $this->base['Skipped']) {
+            return;
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->runSQL('UPDATE Fixtures SET Skipped = ?, SkipReason = ? WHERE Fixtureid = ?',
+                [(int)$skipped, $skipped ? $reason : '', $this->fixtureId]);
+            $this->pdo->runSQL('UPDATE FixtureParticipants SET SkipNoticeSent = FALSE WHERE Fixtureid = ?',
+                [$this->fixtureId]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        $this->setBase();
+    }
+
+    public function pendingSkipRecipients(): array
+    {
+        return $this->pdo->runSQL('SELECT Userid, EmailAddress FROM FixtureParticipants
+            JOIN Users USING (Userid) WHERE Fixtureid = ? AND SkipNoticeSent = FALSE ORDER BY Userid',
+            [$this->fixtureId])->fetchAll();
+    }
+
+    public function markSkipNoticeSent(int $userId): void
+    {
+        $this->pdo->runSQL('UPDATE FixtureParticipants SET SkipNoticeSent = TRUE WHERE Fixtureid = ? AND Userid = ?',
+            [$this->fixtureId, $userId]);
+    }
+
+    public function invitationTime(): \DateTimeImmutable
+    {
+        return (new \DateTimeImmutable($this->base['FixtureDate'], new \DateTimeZone('Europe/London')))
+            ->modify('-8 days')->setTime(7, 0);
     }
 
     public function inBookingWindow(): int

@@ -34,6 +34,8 @@ Fixtureid INT(8) NOT NULL auto_increment,
 Seriesid INT(8) NOT NULL,
 FixtureOwner INT(8) NOT NULL,
 FixtureDate DATE NOT NULL,
+Skipped BOOLEAN NOT NULL DEFAULT FALSE,
+SkipReason VARCHAR(160) NOT NULL DEFAULT '',
 FixtureTime TIME NOT NULL,
 FixtureCourts varchar (100) NOT NULL DEFAULT '1-26',
 TargetCourts varchar (100) NOT NULL DEFAULT '9-12',
@@ -41,6 +43,18 @@ FixtureAltTimeIndex INT(3) NOT NULL DEFAULT 0,
 PRIMARY KEY (Fixtureid),
 FOREIGN KEY (Seriesid) REFERENCES FixtureSeries(Seriesid),
 FOREIGN KEY (FixtureOwner) REFERENCES Users(Userid)
+);
+CREATE TABLE FixtureParticipants (
+Fixtureid INT(8),
+Userid INT(8),
+SkipNoticeSent BOOLEAN NOT NULL DEFAULT FALSE,
+WantsToPlay BOOLEAN,
+AcceptTime DATETIME DEFAULT NULL,
+CourtsBooked  TINYINT DEFAULT 0,
+IsPlaying BOOLEAN NOT NULL DEFAULT FALSE,
+PRIMARY KEY (Fixtureid, Userid),
+FOREIGN KEY (Fixtureid) REFERENCES Fixtures(Fixtureid),
+FOREIGN KEY (Userid) REFERENCES Users(Userid)
 );
 CREATE TABLE CourtBookings (
 Fixtureid INT(8) NOT NULL,
@@ -50,17 +64,6 @@ BookingType ENUM ('Booked', 'Request', 'Cancel', 'Cancelled') NOT NULL DEFAULT '
 Userid INT(8) NOT NULL,
 PRIMARY KEY (Fixtureid, BookingTime, CourtNumber, BookingType),
 FOREIGN KEY (Fixtureid, UserId) REFERENCES FixtureParticipants(Fixtureid, UserId)
-);
-CREATE TABLE FixtureParticipants (
-Fixtureid INT(8),
-Userid INT(8),
-WantsToPlay BOOLEAN,
-AcceptTime DATETIME DEFAULT NULL,
-CourtsBooked  TINYINT DEFAULT 0,
-IsPlaying BOOLEAN NOT NULL DEFAULT FALSE,
-PRIMARY KEY (Fixtureid, Userid),
-FOREIGN KEY (Fixtureid) REFERENCES Fixtures(Fixtureid),
-FOREIGN KEY (Userid) REFERENCES Users(Userid)
 );
 CREATE TABLE Tokens (
 Token char (32),

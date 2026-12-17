@@ -7,16 +7,21 @@
 {% block content %}
 
 <h2>{{ fixture.base.description }}</h2>
+{% if fixture.base.Skipped %}
+<p><strong>No tennis</strong>{% if fixture.base.SkipReason %} — {{ fixture.base.SkipReason }}{% endif %}</p>
+{% else %}
 <h3 style="color:red;">{{ fixture.base.FixtureTime }} start</h3>
 
 
 <div id="user-input"></div> {# React component #}
+{% endif %}
 
 <p><a href="{{ participant.SeriesLink }}">Personal series link</a></p>
 
 <a class="pure-button" href="fixture?fixtureid={{ fixtureid }}">Back to fixture</a>
 <br><br>
 
+{% if not fixture.base.Skipped %}
 <script type="text/babel">
 
 {{ include('UserInput.jsx') }}
@@ -35,5 +40,6 @@ root.render(<UserInput
     userid = "{{ userid }}" />);
 
 </script>
+{% endif %}
     
 {% endblock %}

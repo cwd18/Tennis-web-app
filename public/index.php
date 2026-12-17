@@ -156,61 +156,86 @@ $app->post('/seriesdelusers', \TennisApp\Action\SeriesDelUsers::class);
 $app->get('/serieseditform', \TennisApp\Action\SeriesEditForm::class);
 $app->post('/seriesedit', \TennisApp\Action\SeriesEdit::class);
 
+// A stale tab or a legacy form can still submit after the owner skips a fixture.
+$requireActiveFixture = function (Request $request, RequestHandlerInterface $handler) use ($model, $app) {
+    $route = \Slim\Routing\RouteContext::fromRequest($request)->getRoute();
+    $params = $request->getMethod() === 'GET' ? $request->getQueryParams() : $request->getParsedBody();
+    $id = (int)($route->getArgument('fixtureid') ?? $params['fixtureid'] ?? 0);
+    if (!$id) {
+        return $handler->handle($request);
+    }
+    return $model->db->withFixtureLock($id, function () use ($id, $request, $handler, $model, $app) {
+        $base = $model->getFixture($id)->getBasicFixtureData();
+        if ($error = $model->checkUserAccessSeries((int)$base['Seriesid'])) {
+            $response = $app->getResponseFactory()->createResponse(403);
+            $response->getBody()->write(json_encode($error));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+        if ($base['Skipped']) {
+            $response = $app->getResponseFactory()->createResponse(409);
+            $response->getBody()->write(json_encode('This fixture has been skipped.'));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+        return $handler->handle($request);
+    });
+};
+
 // Create fixture routes
 $app->get('/fixture', \TennisApp\Action\FixtureView::class);
-$app->get('/fixturedeleteform', \TennisApp\Action\FixtureDeleteForm::class);
-$app->get('/fixturedelete', \TennisApp\Action\FixtureDelete::class);
-$app->get('/fixtureaddusersform', \TennisApp\Action\FixtureAddUsersForm::class);
-$app->post('/fixtureaddusers', \TennisApp\Action\FixtureAddUsers::class);
-$app->get('/fixturedelusersform', \TennisApp\Action\FixtureDelUsersForm::class);
-$app->post('/fixturedelusers', \TennisApp\Action\FixtureDelUsers::class);
-$app->get('/fixtureeditform', \TennisApp\Action\FixtureEditForm::class);
-$app->post('/fixtureedit', \TennisApp\Action\FixtureEdit::class);
-$app->get('/fixturewantstoplayform', \TennisApp\Action\FixtureWantsToPlayForm::class);
-$app->post('/fixturewantstoplay', \TennisApp\Action\FixtureWantsToPlay::class);
-$app->get('/fixturesetplayingform', \TennisApp\Action\FixtureSetPlayingForm::class);
-$app->post('/fixturesetplaying', \TennisApp\Action\FixtureSetPlaying::class);
-$app->get('/fixturesetautoplaying', \TennisApp\Action\FixtureSetAutoPlaying::class);
-$app->get('/fixtureresetplaying', \TennisApp\Action\FixtureResetPlaying::class);
-$app->get('/fixtureCreateRequests', \TennisApp\Action\FixtureCreateRequests::class);
+$app->get('/fixturedeleteform', \TennisApp\Action\FixtureDeleteForm::class)->add($requireActiveFixture);
+$app->get('/fixturedelete', \TennisApp\Action\FixtureDelete::class)->add($requireActiveFixture);
+$app->get('/fixtureaddusersform', \TennisApp\Action\FixtureAddUsersForm::class)->add($requireActiveFixture);
+$app->post('/fixtureaddusers', \TennisApp\Action\FixtureAddUsers::class)->add($requireActiveFixture);
+$app->get('/fixturedelusersform', \TennisApp\Action\FixtureDelUsersForm::class)->add($requireActiveFixture);
+$app->post('/fixturedelusers', \TennisApp\Action\FixtureDelUsers::class)->add($requireActiveFixture);
+$app->get('/fixtureeditform', \TennisApp\Action\FixtureEditForm::class)->add($requireActiveFixture);
+$app->post('/fixtureedit', \TennisApp\Action\FixtureEdit::class)->add($requireActiveFixture);
+$app->get('/fixturewantstoplayform', \TennisApp\Action\FixtureWantsToPlayForm::class)->add($requireActiveFixture);
+$app->post('/fixturewantstoplay', \TennisApp\Action\FixtureWantsToPlay::class)->add($requireActiveFixture);
+$app->get('/fixturesetplayingform', \TennisApp\Action\FixtureSetPlayingForm::class)->add($requireActiveFixture);
+$app->post('/fixturesetplaying', \TennisApp\Action\FixtureSetPlaying::class)->add($requireActiveFixture);
+$app->get('/fixturesetautoplaying', \TennisApp\Action\FixtureSetAutoPlaying::class)->add($requireActiveFixture);
+$app->get('/fixtureresetplaying', \TennisApp\Action\FixtureResetPlaying::class)->add($requireActiveFixture);
+$app->get('/fixtureCreateRequests', \TennisApp\Action\FixtureCreateRequests::class)->add($requireActiveFixture);
 
 // Create participant routes
 $app->get('/participant', \TennisApp\Action\ParticipantView::class);
-$app->get('/participantWantsToPlay', \TennisApp\Action\ParticipantWantsToPlay::class);
+$app->get('/participantWantsToPlay', \TennisApp\Action\ParticipantWantsToPlay::class)->add($requireActiveFixture);
 $app->get('/participantSeries', \TennisApp\Action\ParticipantSeries::class);
 
 // APIs
+$app->put('/api/fixtureSkipped/{fixtureid}', \TennisApp\Action\ApiPutFixtureSkipped::class);
 $app->get('/api/start/{token}', \TennisApp\Action\ApiStart::class);
 $app->get('/api/session', \TennisApp\Action\ApiGetSession::class);
 $app->get('/api/serieslist', \TennisApp\Action\ApiSeriesList::class);
 $app->get('/api/participantBookings/{fixtureid}/{userid}', \TennisApp\Action\ApiGetParticipantBookings::class);
-$app->put('/api/participantBookings/{fixtureid}/{userid}', \TennisApp\Action\ApiPutParticipantBookings::class);
+$app->put('/api/participantBookings/{fixtureid}/{userid}', \TennisApp\Action\ApiPutParticipantBookings::class)->add($requireActiveFixture);
 $app->get('/api/bookingTransferTargets/{fixtureid}/{userid}', \TennisApp\Action\ApiGetBookingTransferTargets::class);
-$app->post('/api/bookingTransfer/{fixtureid}/{userid}', \TennisApp\Action\ApiPostBookingTransfer::class);
+$app->post('/api/bookingTransfer/{fixtureid}/{userid}', \TennisApp\Action\ApiPostBookingTransfer::class)->add($requireActiveFixture);
 $app->get('/api/bookings/{type}/{fixtureid}', \TennisApp\Action\ApiGetBookings::class);
 $app->get('/api/bookingRequestsTable/{fixtureid}', \TennisApp\Action\ApiGetBookingRequestsTable::class);
-$app->put('/api/bookings/{type}/{fixtureid}', \TennisApp\Action\ApiPutBookings::class);
+$app->put('/api/bookings/{type}/{fixtureid}', \TennisApp\Action\ApiPutBookings::class)->add($requireActiveFixture);
 $app->get('/api/participants/{fixtureid}/{filter}', \TennisApp\Action\ApiGetParticipants::class);
 $app->get('/api/participantData/{fixtureid}/{userid}', \TennisApp\Action\ApiGetParticipantData::class);
-$app->put('/api/participantWantsToPlay/{fixtureid}/{userid}/{value}', \TennisApp\Action\ApiPutParticipantWantsToPlay::class);
+$app->put('/api/participantWantsToPlay/{fixtureid}/{userid}/{value}', \TennisApp\Action\ApiPutParticipantWantsToPlay::class)->add($requireActiveFixture);
 $app->get('/api/participantWantsToPlay/{fixtureid}/{userid}', \TennisApp\Action\ApiGetParticipantWantsToPlay::class);
-$app->put('/api/participantSetPlaying/{fixtureid}/{userid}/{value}', \TennisApp\Action\ApiPutParticipantPlaying::class);
+$app->put('/api/participantSetPlaying/{fixtureid}/{userid}/{value}', \TennisApp\Action\ApiPutParticipantPlaying::class)->add($requireActiveFixture);
 $app->get('/api/playerLists/{fixtureid}', \TennisApp\Action\ApiGetPlayerLists::class);
 $app->get('/api/bookingViewGrid/{type}/{fixtureid}', \TennisApp\Action\ApiGetBookingViewGrid::class);
 $app->get('/api/getEmailList/{fixtureid}', \TennisApp\Action\ApiGetEmailList::class);
 $app->get('/api/fixtures/{seriesid}', \TennisApp\Action\ApiGetFixtures::class);
 $app->get('/api/absentBookers/{fixtureid}', \TennisApp\Action\ApiGetAbsentBookers::class);
-$app->put('/api/playing/{fixtureid}/{mode}', \TennisApp\Action\ApiPutPlaying::class);
-$app->put('/api/courts/{fixtureid}/{type}/{scope}/{courts}', \TennisApp\Action\ApiPutCourts::class);
-$app->put('/api/toggleBooking/{fixtureid}/{time}/{court}', \TennisApp\Action\ApiPutToggleBooking::class);
+$app->put('/api/playing/{fixtureid}/{mode}', \TennisApp\Action\ApiPutPlaying::class)->add($requireActiveFixture);
+$app->put('/api/courts/{fixtureid}/{type}/{scope}/{courts}', \TennisApp\Action\ApiPutCourts::class)->add($requireActiveFixture);
+$app->put('/api/toggleBooking/{fixtureid}/{time}/{court}', \TennisApp\Action\ApiPutToggleBooking::class)->add($requireActiveFixture);
 $app->get('/api/userlist/{fixtureid}', \TennisApp\Action\ApiGetUserList::class);
 $app->put('/api/user/{userid}', \TennisApp\Action\ApiPutUser::class);
-$app->delete('/api/user/{scope}/{fixtureid}/{userid}', \TennisApp\Action\ApiDeleteUser::class);
-$app->put('/api/candidates/{fixtureid}', \TennisApp\Action\ApiPutCandidates::class);
-$app->put('/api/owner/{fixtureid}/{scope}/{ownerid}', \TennisApp\Action\ApiPutOwner::class);
-$app->put('/api/alternateFixtureTime/{fixtureid}', \TennisApp\Action\ApiPutAlternateFixtureTime::class);
-$app->post('/api/emailMessage/{fixtureid}', \TennisApp\Action\ApiPutEmailMessage::class);
-$app->put('/api/sendCancelEmails/{fixtureid}', \TennisApp\Action\ApiPutSendCancelEmails::class);
+$app->delete('/api/user/{scope}/{fixtureid}/{userid}', \TennisApp\Action\ApiDeleteUser::class)->add($requireActiveFixture);
+$app->put('/api/candidates/{fixtureid}', \TennisApp\Action\ApiPutCandidates::class)->add($requireActiveFixture);
+$app->put('/api/owner/{fixtureid}/{scope}/{ownerid}', \TennisApp\Action\ApiPutOwner::class)->add($requireActiveFixture);
+$app->put('/api/alternateFixtureTime/{fixtureid}', \TennisApp\Action\ApiPutAlternateFixtureTime::class)->add($requireActiveFixture);
+$app->post('/api/emailMessage/{fixtureid}', \TennisApp\Action\ApiPutEmailMessage::class)->add($requireActiveFixture);
+$app->put('/api/sendCancelEmails/{fixtureid}', \TennisApp\Action\ApiPutSendCancelEmails::class)->add($requireActiveFixture);
 
 try {
     $app->run();

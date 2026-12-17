@@ -13,6 +13,21 @@ class Database extends \PDO
         parent::__construct($dsn, $username, $password, $options); // Create PDO object
     }
 
+    // Serialize fixture edits and email sends across requests, including SMTP calls
+    // which cannot participate in a database transaction.
+    public function withFixtureLock(int $fixtureId, callable $work): mixed
+    {
+        $key = 'tennis-fixture-' . $fixtureId;
+        if ((int)$this->runSQL('SELECT GET_LOCK(?, 10)', [$key])->fetchColumn() !== 1) {
+            throw new \RuntimeException('Fixture is busy. Please try again.');
+        }
+        try {
+            return $work();
+        } finally {
+            $this->runSQL('SELECT RELEASE_LOCK(?)', [$key]);
+        }
+    }
+
     /**
      * Executes an SQL query with optional arguments.
      *

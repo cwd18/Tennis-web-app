@@ -25,13 +25,22 @@ final class ApiGetFixtures
             return $response->withStatus(401);
         }
         $s = $m->getSeries($seriesId);
-        $fixtureId = $s->nextFixture();
-        $f = $m->getFixture($fixtureId);
-        $fixtures[] = $f->getBasicFixtureData();
-        $fixtureId = $s->latestFixture();
-        $f = $m->getFixture($fixtureId);
-        $fixtures[] = $f->getBasicFixtureData();
+        $fixtures = [];
+        $canManage = !$m->checkOwnerAccess($seriesId);
+        foreach ([$s->nextFixture(), $s->latestFixture()] as $id) {
+            $f = $m->getFixture($id);
+            $data = $f->getBasicFixtureData();
+            if ($canManage) {
+                $data['noticeDue'] = (bool)$s->getBasicSeriesData()['AutoEmail']
+                    && new \DateTimeImmutable() >= $f->invitationTime();
+                $data['autoEmail'] = (bool)$s->getBasicSeriesData()['AutoEmail'];
+                $data['pendingNotices'] = $data['Skipped'] ? count($f->pendingSkipRecipients()) : 0;
+                $data['recordedBookings'] = array_merge($f->getBookings('Booked'), $f->getBookings('Cancel'),
+                    $f->getBookings('Cancelled'));
+            }
+            $fixtures[] = $data;
+        }
         $response->getBody()->write(json_encode($fixtures));
-        return $response->withHeader('Content-Type', 'HTML/json');
+        return $response->withHeader('Content-Type', 'application/json');
     }
 }

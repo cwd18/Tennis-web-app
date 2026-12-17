@@ -8,7 +8,7 @@
 <tr>
 <td><b>Next fixtures</b></td>
 {% for n in next2fixtures %}
-<td><a href="fixture?fixtureid={{ n.Fixtureid}}">{{ n.FixtureDate|date("jS \\o\\f F") }}</a></td>
+<td><a href="fixture?fixtureid={{ n.Fixtureid}}">{{ n.FixtureDate|date("jS \\o\\f F") }}{{ n.Skipped ? ' — No tennis' : '' }}</a></td>
 {% endfor %}
 </tr></table>
 {% else %}
@@ -62,7 +62,7 @@
 <table class="pure-table"><thead><tr><th>Date</th><th>Time</th></tr></thead><tbody>
     {% for n in pastFixtures %}
         <tr>
-            <td><a href="fixture?fixtureid={{ n.Fixtureid}}">{{ n.description }}</a></td>
+            <td><a href="fixture?fixtureid={{ n.Fixtureid}}">{{ n.description }}{{ n.Skipped ? ' — No tennis' : '' }}</a></td>
             <td>{{ n.FixtureTime }}</td>
         </tr>
     {% endfor %}
